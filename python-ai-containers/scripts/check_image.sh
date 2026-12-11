@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the image twice from a clean cache, run it, and check what the article claims.
+# Build the image (pulling the pinned base), run it, check what the article claims, then rebuild after a code-only change to confirm the dependency layer comes from cache.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TAG=python-ai-containers:check
