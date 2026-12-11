@@ -14,7 +14,7 @@ def test_cost_per_call() -> None:
     assert cost(SMALL, REQUEST) == pytest.approx(0.008)
 
 
-def test_a_cached_large_call_can_beat_an_uncached_small_one() -> None:
+def test_a_cached_large_call_costs_less_than_two_uncached_small_ones() -> None:
     # The cache is per model: traffic moved to the small model starts cold there.
     assert cost(LARGE, CACHED) == pytest.approx(0.013)
     assert cost(LARGE, CACHED) < 2 * cost(SMALL, REQUEST)
