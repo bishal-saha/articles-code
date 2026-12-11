@@ -1,6 +1,6 @@
 # Reproducible Containers for Python AI Services
 
-> Code for **[Reproducible Containers for Python AI Services: Slim Images, uv and Pinned Builds](https://iambishal.com/articles/python-ai-containers)** on iambishal.com.
+> Code for **[Reproducible Containers for Python AI Services: Slim Images, uv and Pinned Builds](https://iambishal.com/articles/reproducible-python-ai-containers-uv-docker)** on iambishal.com.
 > Read the page first; this folder is its runnable companion.
 
 | | |

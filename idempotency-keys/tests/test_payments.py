@@ -125,3 +125,20 @@ def test_racing_retries_make_one_payment(tmp_path) -> None:
     store = Store(path)
     assert count(store, "payments") == 1 and provider.calls == 1
     assert sorted(set(codes)) <= [201, 409] and codes.count(201) >= 1
+
+
+def test_a_slow_first_request_that_was_taken_over_writes_nothing(env) -> None:
+    client, store, clock, provider = env
+    outcome = {}
+
+    def slow_charge(customer: str, cents: int, key: str) -> None:
+        provider.charge(customer, cents, key)
+        if "takeover" not in outcome:  # the first request stalls past the lock timeout...
+            clock.t += LOCK_TIMEOUT_S + 1
+            outcome["takeover"] = pay(client, "k1").status_code  # ...and a retry takes over
+
+    slow = TestClient(create_app(store, now=clock, charge=slow_charge))
+    first = pay(slow, "k1")
+    assert outcome["takeover"] == 201
+    assert first.status_code == 409  # the late finisher finds its claim gone
+    assert count(store, "payments") == 1 and list(provider.charges.values()) == [4900]

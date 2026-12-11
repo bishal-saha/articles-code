@@ -1,6 +1,6 @@
 # Model Routing
 
-> Code for **[Model Routing: Sending Each Request to the Cheapest Model That Can Handle It](https://iambishal.com/articles/model-routing)** on iambishal.com.
+> Code for **[Model Routing: Sending Each Request to the Cheapest Model That Can Handle It](https://iambishal.com/articles/llm-model-routing)** on iambishal.com.
 > Read the page first; this folder is its runnable companion.
 
 | | |

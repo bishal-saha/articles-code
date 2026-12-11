@@ -1,6 +1,6 @@
 # Where the LLM Call Lives
 
-> Code for **[Where the LLM Call Lives: In the Request, a Queue Worker or a Workflow Engine](https://iambishal.com/articles/where-the-llm-call-lives)** on iambishal.com.
+> Code for **[Where the LLM Call Lives: In the Request, a Queue Worker or a Workflow Engine](https://iambishal.com/articles/llm-call-architecture-request-queue-workflow)** on iambishal.com.
 > Read the page first; this folder is its runnable companion.
 
 | | |

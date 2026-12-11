@@ -1,6 +1,6 @@
 # Passkeys for B2B SaaS
 
-> Code for **[Passkeys for B2B SaaS: Rolling Out WebAuthn Without Locking Users Out](https://iambishal.com/articles/passkeys-b2b-rollout)** on iambishal.com.
+> Code for **[Passkeys for B2B SaaS: Rolling Out WebAuthn Without Locking Users Out](https://iambishal.com/articles/passkeys-b2b-saas-rollout-without-lockouts)** on iambishal.com.
 > Read the page first; this folder is its runnable companion.
 
 | | |

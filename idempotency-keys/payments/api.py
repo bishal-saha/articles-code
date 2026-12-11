@@ -80,11 +80,19 @@ def create_app(
                         status_code=409,
                         headers={"Retry-After": "1"},
                     )
-                # The first request died mid-way: take the lock over and do the work.
-                db.execute(
-                    "UPDATE idempotency_keys SET locked_at = ? WHERE customer = ? AND key = ?",
-                    (t, customer, key),
-                )
+                # The first request looks dead: take the lock over, but only if nobody else
+                # did since we read it (compare-and-set on the stale locked_at).
+                took = db.execute(
+                    "UPDATE idempotency_keys SET locked_at = ? "
+                    "WHERE customer = ? AND key = ? AND status = 'in_progress' AND locked_at = ?",
+                    (t, customer, key, locked_at),
+                ).rowcount
+                if not took:
+                    return JSONResponse(
+                        {"error": "A request with this Idempotency-Key is in progress"},
+                        status_code=409,
+                        headers={"Retry-After": "1"},
+                    )
 
         # The payment row and the stored response commit together. The charge itself is an
         # external call that can't join this transaction: if the process dies after it, the
@@ -94,16 +102,24 @@ def create_app(
         amount = int(payload["amount_cents"])
         payment_id = f"pay_{uuid.uuid4().hex[:12]}"
         response = {"id": payment_id, "amount_cents": amount, "status": "succeeded"}
+        charge(customer, amount, f"{customer}:{key}")  # outside the transaction: no lock held
         with store.transaction() as db:
-            charge(customer, amount, f"{customer}:{key}")
+            # Finish only if we still hold the claim. If a takeover replaced our locked_at,
+            # the request that took over records the payment; we write nothing.
+            still_ours = db.execute(
+                "UPDATE idempotency_keys SET status = 'done', response_code = 201, "
+                "response_body = ? "
+                "WHERE customer = ? AND key = ? AND status = 'in_progress' AND locked_at = ?",
+                (json.dumps(response), customer, key, t),
+            ).rowcount
+            if not still_ours:
+                return JSONResponse(
+                    {"error": "Another request with this Idempotency-Key took over"},
+                    status_code=409,
+                )
             db.execute(
                 "INSERT INTO payments (id, customer, amount_cents, created_at) VALUES (?, ?, ?, ?)",
                 (payment_id, customer, amount, t),
-            )
-            db.execute(
-                "UPDATE idempotency_keys SET status = 'done', response_code = 201, "
-                "response_body = ? WHERE customer = ? AND key = ?",
-                (json.dumps(response), customer, key),
             )
         return JSONResponse(response, status_code=201)
 

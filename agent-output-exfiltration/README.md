@@ -1,6 +1,6 @@
 # Data Exfiltration Through Agent Output
 
-> Code for **[Data Exfiltration Through Agent Output: Markdown Images, Links and Egress Control](https://iambishal.com/articles/agent-output-exfiltration)** on iambishal.com.
+> Code for **[Data Exfiltration Through Agent Output: Markdown Images, Links and Egress Control](https://iambishal.com/articles/llm-data-exfiltration-agent-output)** on iambishal.com.
 > Read the page first; this folder is its runnable companion. It is defensive code: it
 > contains no payloads aimed at any real product.
 

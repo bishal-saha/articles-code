@@ -1,6 +1,6 @@
 # pgvector Index Tuning
 
-> Code for **[pgvector Index Tuning: HNSW vs IVFFlat, Recall, and the Filters That Break Them](https://iambishal.com/articles/pgvector-index-tuning)** on iambishal.com.
+> Code for **[pgvector Index Tuning: HNSW vs IVFFlat, Recall, and the Filters That Break Them](https://iambishal.com/articles/pgvector-hnsw-vs-ivfflat-recall-filters)** on iambishal.com.
 > Read the page first; this folder is its runnable companion.
 
 | | |

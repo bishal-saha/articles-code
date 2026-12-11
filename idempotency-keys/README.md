@@ -1,6 +1,6 @@
 # Idempotency Keys Done Right
 
-> Code for **[Idempotency Keys Done Right: Safe Retries for Payment and Webhook APIs](https://iambishal.com/articles/idempotency-keys-done-right)** on iambishal.com.
+> Code for **[Idempotency Keys Done Right: Safe Retries for Payment and Webhook APIs](https://iambishal.com/articles/idempotency-keys-safe-retries-payment-webhook-apis)** on iambishal.com.
 > Read the page first; this folder is its runnable companion.
 
 | | |
