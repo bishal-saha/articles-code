@@ -22,13 +22,15 @@ CREATE TABLE IF NOT EXISTS runs (
     attempts INTEGER NOT NULL DEFAULT 0,
     result TEXT,
     error TEXT,
+    owner TEXT NOT NULL,                    -- the caller: user, API client or tenant
     idempotency_key TEXT,
     heartbeat_at REAL,
     created_at REAL NOT NULL
 );
--- One run per key; rows without a key are not constrained.
+-- One run per caller and key; rows without a key are not constrained. Keys are scoped to the
+-- caller, so one caller can't fetch another's run by guessing or reusing a key.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_runs_idempotency
-    ON runs (idempotency_key) WHERE idempotency_key IS NOT NULL;
+    ON runs (owner, idempotency_key) WHERE idempotency_key IS NOT NULL;
 """
 
 
@@ -65,7 +67,13 @@ class RunStore:
         return Run(row[0], row[1], json.loads(row[2]), *row[3:])
 
     def start(
-        self, kind: str, input: dict, *, now: float, idempotency_key: str | None = None
+        self,
+        kind: str,
+        input: dict,
+        *,
+        owner: str,
+        now: float,
+        idempotency_key: str | None = None,
     ) -> Run:
         """Create a queued run, or return the one this key already started.
 
@@ -74,26 +82,28 @@ class RunStore:
         the winner's run.
         """
         if idempotency_key:
-            existing = self._by_key(idempotency_key)
+            existing = self._by_key(owner, idempotency_key)
             if existing:
                 return existing
         run_id = f"run_{uuid.uuid4().hex[:12]}"
         try:
             self.db.execute(
-                "INSERT INTO runs (id, kind, input, idempotency_key, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (run_id, kind, json.dumps(input), idempotency_key, now),
+                "INSERT INTO runs (id, kind, input, owner, idempotency_key, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (run_id, kind, json.dumps(input), owner, idempotency_key, now),
             )
         except sqlite3.IntegrityError:
             if idempotency_key:
-                winner = self._by_key(idempotency_key)
+                winner = self._by_key(owner, idempotency_key)
                 if winner:
                     return winner
             raise
         return self.get(run_id)
 
-    def _by_key(self, key: str) -> Run | None:
-        row = self.db.execute("SELECT id FROM runs WHERE idempotency_key = ?", (key,)).fetchone()
+    def _by_key(self, owner: str, key: str) -> Run | None:
+        row = self.db.execute(
+            "SELECT id FROM runs WHERE owner = ? AND idempotency_key = ?", (owner, key)
+        ).fetchone()
         return self.get(row[0]) if row else None
 
     def claim(self, *, now: float) -> Run | None:

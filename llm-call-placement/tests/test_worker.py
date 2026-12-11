@@ -17,7 +17,7 @@ def flaky(failures: list[BaseException]):
 
 def test_an_overload_is_retried_after_the_providers_delay(tmp_path) -> None:
     store = RunStore(tmp_path / "runs.db")
-    store.start("draft", {"item": 1}, now=0)
+    store.start("draft", {"item": 1}, owner="ana", now=0)
     model, calls = flaky([ProviderError(529, retry_after_s=20)])
     waits: list[float] = []
     run = work_one(store, model, now=lambda: 0, sleep=waits.append)
@@ -26,7 +26,7 @@ def test_an_overload_is_retried_after_the_providers_delay(tmp_path) -> None:
 
 def test_a_bad_request_fails_at_once_and_costs_one_call(tmp_path) -> None:
     store = RunStore(tmp_path / "runs.db")
-    store.start("draft", {}, now=0)
+    store.start("draft", {}, owner="ana", now=0)
     model, calls = flaky([ProviderError(400)])
     run = work_one(store, model, now=lambda: 0, sleep=lambda s: None)
     assert (run.status, len(calls)) == ("failed", 1)
@@ -34,7 +34,7 @@ def test_a_bad_request_fails_at_once_and_costs_one_call(tmp_path) -> None:
 
 def test_retries_stop_after_three_attempts(tmp_path) -> None:
     store = RunStore(tmp_path / "runs.db")
-    store.start("draft", {}, now=0)
+    store.start("draft", {}, owner="ana", now=0)
     model, calls = flaky([ProviderError(503) for _ in range(5)])
     waits: list[float] = []
     run = work_one(store, model, now=lambda: 0, sleep=waits.append)
