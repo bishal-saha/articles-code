@@ -16,7 +16,7 @@
 |---|---|
 | `routing/evals.py` | "Can handle it" as a measurement: run each candidate on a route's eval set and pick the cheapest one that reaches the bar. |
 | `routing/router.py` | Rules first (task type, input size), then a cascade: small model, validate the answer, escalate on failure, count escalations. |
-| `routing/cost.py` | Cost per call with cached input, the expected cost of a cascade, and the escalation rate at which it stops paying. |
+| `routing/cost.py` | Cost per call with cache reads and cache writes, the expected cost of a cascade and of a classifier (with misroutes), and the rates at which each stops paying. |
 
 The prices in the tests are **example values** with a 5x gap between the two models. Put in
 the provider's current prices before drawing conclusions.
