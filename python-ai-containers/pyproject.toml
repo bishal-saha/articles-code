@@ -1,0 +1,14 @@
+[project]
+name = "python-ai-containers"
+version = "0.1.0"
+description = "Companion code for \"Reproducible Containers for Python AI Services\" on iambishal.com"
+requires-python = ">=3.12"
+dependencies = ["fastapi>=0.115", "uvicorn>=0.30"]
+
+[dependency-groups]
+dev = ["pytest>=8", "httpx2>=1.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: calls a real model or API; run only with scripts/live_check.py"]
+addopts = "-m 'not live'"
