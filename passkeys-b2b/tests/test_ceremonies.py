@@ -1,6 +1,8 @@
+import json
+
 import pytest
 from passkeys.ceremonies import Account, PasskeyRefused, RelyingParty
-from passkeys.policy import TenantPolicy
+from passkeys.policy import Rollout, TenantPolicy
 from soft_authenticator import SoftAuthenticator
 from webauthn.helpers.exceptions import InvalidAuthenticationResponse, InvalidRegistrationResponse
 
@@ -9,7 +11,8 @@ ORIGIN = "https://app.example.com"
 
 def setup(**auth):
     rp = RelyingParty(rp_id="app.example.com", name="Example", origin=ORIGIN)
-    return rp, Account(user_id=b"user-42", email="ana@acme.test"), SoftAuthenticator(ORIGIN, **auth)
+    account = Account(user_id=b"user-42", email="ana@acme.test", tenant_id="acme")
+    return rp, account, SoftAuthenticator(ORIGIN, **auth)
 
 
 def test_register_then_sign_in() -> None:
@@ -64,3 +67,52 @@ def test_a_tenant_can_refuse_synced_passkeys() -> None:
     assert rp2.finish_registration(
         account2, device2.create(rp2.registration_options(account2)), TenantPolicy()
     ).synced
+
+
+def test_usernameless_sign_in_finds_the_account_from_the_passkey() -> None:
+    rp, account, device = setup()
+    rp.finish_registration(account, device.create(rp.registration_options(account)), TenantPolicy())
+    session_id, options = rp.discoverable_authentication_options()
+    assert not json.loads(options).get("allowCredentials")  # no account, so nothing to list
+    found, used = rp.finish_discoverable_authentication(
+        session_id,
+        device.get(options, "app.example.com"),
+        "acme",
+        TenantPolicy(),
+        {account.user_id: account},
+    )
+    assert found is account and used.sign_count == 1
+
+
+def test_usernameless_sign_in_is_refused_on_another_tenant() -> None:
+    rp, account, device = setup()
+    rp.finish_registration(account, device.create(rp.registration_options(account)), TenantPolicy())
+    session_id, options = rp.discoverable_authentication_options()
+    with pytest.raises(PasskeyRefused, match="organisation"):
+        rp.finish_discoverable_authentication(
+            session_id,
+            device.get(options, "app.example.com"),
+            "globex",
+            TenantPolicy(),
+            {account.user_id: account},
+        )
+
+
+def test_sso_enforced_tenants_refuse_app_passkeys_except_break_glass() -> None:
+    sso = TenantPolicy(rollout=Rollout.ENFORCED, sso_enforced=True)
+    rp, account, device = setup()
+    with pytest.raises(PasskeyRefused, match="identity provider"):
+        rp.finish_registration(account, device.create(rp.registration_options(account)), sso)
+    rp.finish_registration(account, device.create(rp.registration_options(account)), TenantPolicy())
+    session_id, options = rp.discoverable_authentication_options()
+    with pytest.raises(PasskeyRefused, match="identity provider"):
+        rp.finish_discoverable_authentication(
+            session_id,
+            device.get(options, "app.example.com"),
+            "acme",
+            sso,
+            {account.user_id: account},
+        )
+    rp2, admin, device2 = setup()
+    admin.break_glass = True
+    assert rp2.finish_registration(admin, device2.create(rp2.registration_options(admin)), sso)

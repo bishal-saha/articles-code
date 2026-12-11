@@ -26,6 +26,7 @@ class SoftAuthenticator:
         self.synced = synced
         self.verify_user = verify_user
         self.keys: dict[bytes, ec.EllipticCurvePrivateKey] = {}
+        self.user_handles: dict[bytes, str] = {}  # discoverable: the passkey knows its user
         self.counter = 0
 
     def _flags(self, extra: int = 0) -> int:
@@ -52,6 +53,7 @@ class SoftAuthenticator:
         key = ec.generate_private_key(ec.SECP256R1())
         cred_id = secrets.token_bytes(16)
         self.keys[cred_id] = key
+        self.user_handles[cred_id] = options["user"]["id"]
         nums = key.public_key().public_numbers()
         cose = cbor2.dumps({1: 2, 3: -7, -1: 1, -2: nums.x.to_bytes(32), -3: nums.y.to_bytes(32)})
         auth_data = (
@@ -96,6 +98,7 @@ class SoftAuthenticator:
                 "clientDataJSON": b64url(client_data),
                 "authenticatorData": b64url(auth_data),
                 "signature": b64url(signature),
+                "userHandle": self.user_handles[cred_id],
             },
             "clientExtensionResults": {},
         }
