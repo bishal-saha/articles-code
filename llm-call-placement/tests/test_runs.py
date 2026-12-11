@@ -56,3 +56,21 @@ def test_keys_are_scoped_to_the_caller(tmp_path) -> None:
     mine = store.start("draft", {}, owner="ana", now=0, idempotency_key="k-1")
     theirs = store.start("draft", {}, owner="bo", now=0, idempotency_key="k-1")
     assert mine.id != theirs.id  # the same key from another caller is a different request
+
+
+def test_a_run_is_claimed_only_from_queued(tmp_path) -> None:
+    store = RunStore(tmp_path / "runs.db")
+    run = store.start("draft", {}, owner="ana", now=0)
+    assert store.claim(now=1, run_id=run.id).id == run.id
+    assert store.claim(now=2, run_id=run.id) is None  # a redelivered job claims nothing
+    store.requeue(run.id)
+    assert store.claim(now=3, run_id=run.id).attempts == 2  # a requeued run can be claimed again
+
+
+def test_a_swept_slow_worker_cannot_overwrite_failed(tmp_path) -> None:
+    store = RunStore(tmp_path / "runs.db")
+    run = store.start("draft", {}, owner="ana", now=0)
+    store.claim(now=0)
+    assert store.sweep(now=1801, stale_after_s=1800) == [run.id]
+    store.finish(run.id, result="a late draft")
+    assert (store.get(run.id).status, store.get(run.id).result) == ("failed", None)

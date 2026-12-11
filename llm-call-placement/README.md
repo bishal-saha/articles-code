@@ -15,9 +15,9 @@
 | File | What it shows |
 |---|---|
 | `placement/inline.py` | An LLM call inside the request, streamed as Server-Sent Events. Refusals (budget, validation) happen before the stream opens, so they get a real status code. |
-| `placement/runs.py` | Run rows for queued LLM work: an idempotent start (key lookup, unique partial index, the winner returned on a race), claim, heartbeat and a sweeper for runs whose worker died. |
+| `placement/runs.py` | Run rows for queued LLM work: an idempotent start (key lookup, unique partial index, the winner returned on a race), a claim that only takes `queued` runs, heartbeat, requeue, a conditional finish and a sweeper for runs whose worker died. |
 | `placement/retry.py` | Which provider errors to retry (rate limit, overload, timeout, network, 5xx) and how long to wait: Retry-After first, else 15 s, 30 s, 60 s… capped at 5 minutes. |
-| `placement/worker.py` | A worker that claims a run, calls the model and retries only what is worth retrying, at most 3 attempts. |
+| `placement/worker.py` | `work_one`: claims a run, calls the model and retries in-process, at most 3 attempts. `handle_job`: the queue-job shape (BullMQ), which requeues the run and returns the delay for a delayed retry. Failures reach the row as a safe message, never raw exception text. |
 
 SQLite keeps the folder dependency-free; the same schema and statements work in PostgreSQL
 (`INSERT … RETURNING`, partial unique indexes).

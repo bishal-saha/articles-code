@@ -33,4 +33,7 @@ def test_a_failure_mid_stream_can_only_be_an_event() -> None:
         "/chat", json={"message": "hi"}
     )
     assert response.status_code == 200
-    assert response.text.strip().endswith('data: {"message": "connection reset"}')
+    assert response.text.strip().endswith(
+        'data: {"message": "the answer stopped early; please try again"}'
+    )
+    assert "connection reset" not in response.text  # exception text never reaches the browser

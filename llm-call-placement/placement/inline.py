@@ -8,11 +8,14 @@ point can only be an error *event* the client has to understand.
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable, Iterator
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+
+log = logging.getLogger(__name__)
 
 Stream = Callable[[str], Iterator[str]]  # prompt -> text deltas
 
@@ -40,8 +43,9 @@ def create_app(stream: Stream, budget_left: Callable[[], float]) -> FastAPI:
                 for delta in stream(body.message):
                     text.append(delta)
                     yield sse("delta", {"text": delta})
-            except Exception as error:  # noqa: BLE001 - after the 200, errors are events
-                yield sse("error", {"message": str(error)})
+            except Exception:  # noqa: BLE001 - after the 200, errors are events
+                log.exception("chat stream failed")  # the details stay in the server log
+                yield sse("error", {"message": "the answer stopped early; please try again"})
                 return
             yield sse("done", {"message": "".join(text)})
 
