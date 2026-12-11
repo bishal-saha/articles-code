@@ -1,9 +1,15 @@
-"""The database: payments, idempotency keys and processed webhook events (SQLite here; the
-statements carry over to PostgreSQL)."""
+"""The database: payments, idempotency keys and processed webhook events.
+
+SQLite only; the tests run here and nowhere else. A PostgreSQL port changes three things:
+`timestamptz` (or `double precision`) for the time columns, never a 4-byte `real`; the
+driver's placeholders (`%s` in psycopg) instead of `?`; and nothing else in the SQL, which
+already qualifies `orders_paid.paid_count` in the upsert. The claim token, not a timestamp,
+is what the compare-and-set compares, so it is exact on both."""
 
 from __future__ import annotations
 
 import sqlite3
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -20,9 +26,10 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
     key TEXT NOT NULL,
     fingerprint TEXT NOT NULL,         -- hash of method, path and body
     status TEXT NOT NULL,              -- in_progress | done
+    claim_token TEXT NOT NULL,         -- random per attempt; whoever holds it may finish
     response_code INTEGER,
     response_body TEXT,
-    locked_at REAL NOT NULL,
+    locked_at REAL NOT NULL,           -- when the current claim was taken (for its age only)
     created_at REAL NOT NULL,
     PRIMARY KEY (customer, key)
 );
@@ -40,20 +47,43 @@ CREATE TABLE IF NOT EXISTS orders_paid (
 
 
 class Store:
+    """One SQLite connection per thread: FastAPI runs plain `def` handlers in a threadpool."""
+
     def __init__(self, path: Path | str) -> None:
-        self.db = sqlite3.connect(path, isolation_level=None, check_same_thread=False, timeout=10)
+        self.path = path
+        self._local = threading.local()
+        self._all: list[sqlite3.Connection] = []
+        self._lock = threading.Lock()
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
 
+    @property
+    def db(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(
+                self.path, isolation_level=None, check_same_thread=False, timeout=10
+            )
+            self._local.conn = conn
+            with self._lock:
+                self._all.append(conn)
+        return conn
+
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
-        self.db.execute("BEGIN IMMEDIATE")
+        """BEGIN IMMEDIATE takes SQLite's write lock up front, so the transaction is the only
+        writer from its first statement to COMMIT."""
+        db = self.db
+        db.execute("BEGIN IMMEDIATE")
         try:
-            yield self.db
+            yield db
         except BaseException:
-            self.db.execute("ROLLBACK")
+            db.execute("ROLLBACK")
             raise
-        self.db.execute("COMMIT")
+        db.execute("COMMIT")
 
     def close(self) -> None:
-        self.db.close()
+        with self._lock:
+            for conn in self._all:
+                conn.close()
+            self._all.clear()

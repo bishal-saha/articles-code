@@ -2,7 +2,7 @@ import threading
 
 import pytest
 from fastapi.testclient import TestClient
-from payments.api import LOCK_TIMEOUT_S, create_app
+from payments.api import LOCK_TIMEOUT_S, create_app, fingerprint
 from payments.store import Store
 
 
@@ -75,18 +75,23 @@ def test_a_missing_key_is_a_400(env) -> None:
     assert pay(client, None).status_code == 400
 
 
+def test_an_invalid_body_is_refused_before_the_key_is_claimed(env) -> None:
+    client, store, _, provider = env
+    headers = {"X-Customer": "acme", "Idempotency-Key": "k1"}
+    for bad in ({}, {"amount_cents": "lots"}, {"amount_cents": -5}, {"amount_cents": 1, "x": 1}):
+        assert client.post("/payments", json=bad, headers=headers).status_code == 422
+    assert client.post("/payments", content=b"{not json", headers=headers).status_code == 422
+    assert count(store, "idempotency_keys") == 0 and provider.calls == 0
+    assert pay(client, "k1").status_code == 201  # the corrected request goes through
+
+
 def test_a_retry_while_the_first_request_runs_gets_409(env) -> None:
     client, store, clock, _ = env
     store.db.execute(  # the first request has claimed the key and is still working
-        "INSERT INTO idempotency_keys (customer, key, fingerprint, status, locked_at, created_at) "
-        "SELECT 'acme', 'k1', ?, 'in_progress', ?, ?",
-        (
-            __import__("payments.api").api.fingerprint(
-                "POST", "/payments", b'{"amount_cents":4900}'
-            ),
-            clock.t,
-            clock.t,
-        ),
+        "INSERT INTO idempotency_keys "
+        "(customer, key, fingerprint, status, claim_token, locked_at, created_at) "
+        "SELECT 'acme', 'k1', ?, 'in_progress', 'first', ?, ?",
+        (fingerprint("POST", "/payments", {"amount_cents": 4900}), clock.t, clock.t),
     )
     busy = pay(client, "k1")
     assert busy.status_code == 409 and busy.headers["Retry-After"] == "1"
@@ -142,3 +147,24 @@ def test_a_slow_first_request_that_was_taken_over_writes_nothing(env) -> None:
     assert outcome["takeover"] == 201
     assert first.status_code == 409  # the late finisher finds its claim gone
     assert count(store, "payments") == 1 and list(provider.charges.values()) == [4900]
+
+
+def test_a_retry_during_a_slow_provider_call_gets_409(env) -> None:
+    client, store, clock, provider = env
+    charging, release = threading.Event(), threading.Event()
+
+    def slow_charge(customer: str, cents: int, key: str) -> None:
+        charging.set()
+        release.wait(5)
+        provider.charge(customer, cents, key)
+
+    slow = TestClient(create_app(store, now=clock, charge=slow_charge))
+    result = {}
+    first = threading.Thread(target=lambda: result.setdefault("first", pay(slow, "k1")))
+    first.start()
+    assert charging.wait(5)
+    busy = pay(client, "k1")  # the first request is inside the provider call, holding no lock
+    release.set()
+    first.join()
+    assert busy.status_code == 409 and result["first"].status_code == 201
+    assert count(store, "payments") == 1 and provider.calls == 1
