@@ -112,8 +112,12 @@ class RelyingParty:
             )
         )
 
-    def finish_authentication(self, account: Account, response: dict) -> Credential:
-        challenge = self.challenges.pop(account.user_id)
+    def finish_authentication(
+        self, account: Account, response: dict, tenant_id: str, policy: TenantPolicy
+    ) -> Credential:
+        """tenant_id and policy come from the host the server resolved, never from the request."""
+        challenge = self.challenges.pop(account.user_id)  # single use
+        _admit(account, tenant_id, policy)
         return self._verify_assertion(account, response, challenge)
 
     def discoverable_authentication_options(self) -> tuple[str, str]:
@@ -141,10 +145,9 @@ class RelyingParty:
         challenge = self.sign_in_sessions.pop(session_id)  # single use
         user_handle = response["response"].get("userHandle")
         account = accounts.get(_b64url_decode(user_handle)) if user_handle else None
-        if account is None or account.tenant_id != tenant_id:
+        if account is None:
             raise PasskeyRefused("unknown passkey for this organisation")
-        if policy.sso_enforced and not account.break_glass:
-            raise PasskeyRefused("this organisation signs in through its identity provider")
+        _admit(account, tenant_id, policy)
         return account, self._verify_assertion(account, response, challenge)
 
     def _verify_assertion(self, account: Account, response: dict, challenge: bytes) -> Credential:
@@ -168,6 +171,14 @@ class RelyingParty:
             raise PasskeyRefused("backup eligibility changed since registration")
         credential.sign_count = verified.new_sign_count
         return credential
+
+
+def _admit(account: Account, tenant_id: str, policy: TenantPolicy) -> None:
+    """The tenant rules every sign-in path applies, account-first and usernameless alike."""
+    if account.tenant_id != tenant_id:
+        raise PasskeyRefused("unknown passkey for this organisation")
+    if policy.sso_enforced and not account.break_glass:
+        raise PasskeyRefused("this organisation signs in through its identity provider")
 
 
 def _b64url_decode(value: str) -> bytes:

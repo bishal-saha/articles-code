@@ -22,7 +22,10 @@ def test_register_then_sign_in() -> None:
     )
     assert credential.sign_count == 0 and not credential.synced
     used = rp.finish_authentication(
-        account, device.get(rp.authentication_options(account), "app.example.com")
+        account,
+        device.get(rp.authentication_options(account), "app.example.com"),
+        "acme",
+        TenantPolicy(),
     )
     assert used.id == credential.id and used.sign_count == 1
 
@@ -36,7 +39,7 @@ def test_a_phishing_origin_is_rejected() -> None:
         origin="https://app-example.login.test",
     )
     with pytest.raises(InvalidAuthenticationResponse, match="origin"):
-        rp.finish_authentication(account, fake)
+        rp.finish_authentication(account, fake, "acme", TenantPolicy())
 
 
 def test_a_reused_challenge_is_rejected() -> None:
@@ -116,3 +119,20 @@ def test_sso_enforced_tenants_refuse_app_passkeys_except_break_glass() -> None:
     rp2, admin, device2 = setup()
     admin.break_glass = True
     assert rp2.finish_registration(admin, device2.create(rp2.registration_options(admin)), sso)
+
+
+def test_account_first_sign_in_enforces_the_same_tenant_rules() -> None:
+    rp, account, device = setup()
+    rp.finish_registration(account, device.create(rp.registration_options(account)), TenantPolicy())
+    sso = TenantPolicy(sso_enforced=True)
+    with pytest.raises(PasskeyRefused, match="identity provider"):
+        rp.finish_authentication(
+            account, device.get(rp.authentication_options(account), "app.example.com"), "acme", sso
+        )
+    with pytest.raises(PasskeyRefused, match="organisation"):
+        rp.finish_authentication(
+            account,
+            device.get(rp.authentication_options(account), "app.example.com"),
+            "other-tenant",
+            TenantPolicy(),
+        )
