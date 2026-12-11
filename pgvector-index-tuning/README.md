@@ -26,6 +26,17 @@ Index builds are randomized, so recall moves by a few thousandths between runs; 
 check directions and floors, not exact values. The numbers are for synthetic data on one
 machine: use the method on your own data and queries.
 
+`results-2026-12-11.txt` is the 2026-12-11 run (PostgreSQL 18.7, pgvector 0.8.1). After that run,
+two output labels were corrected by hand and in `bench.py`; no number was changed and the
+benchmark was not rerun. The old `btree on tenant + exact sort (planner's choice)` line is now
+`filtered, btree + ivfflat, planner's choice` (the planner used the IVFFlat index, so the row
+repeats the IVFFlat probes=1 result), and the planner flag, once printed as a fake
+`recall@10 1.000 rows 0.00`, now prints `yes`/`no`.
+
+Not measured: index build time, index size or memory, query latency, writes after the build,
+other `m`/`ef_construction`/`lists` values, and the filtered `ef_search=100` + `strict_order`
+combination.
+
 ## Run it
 
 ```bash

@@ -99,13 +99,13 @@ def uses_index(conn: psycopg.Connection, q: np.ndarray, tenant: int | None) -> b
     return any("items_embedding_idx" in line[0] for line in plan)
 
 
-def run(url: str, n: int = 20_000, n_queries: int = 50) -> dict[str, Result]:
+def run(url: str, n: int = 20_000, n_queries: int = 50) -> dict[str, Result | bool]:
     # Queries come from the same distribution as the rows (then held out), as real
     # questions land near real documents. Queries from elsewhere make every index look bad.
     everything, all_tenants = make_data(n + n_queries)
     rows, tenants, queries = everything[:n], all_tenants[:n], everything[n:]
     qt = [int(t) for t in np.random.default_rng(3).integers(0, TENANTS, n_queries)]
-    out: dict[str, Result] = {}
+    out: dict[str, Result | bool] = {}
     with psycopg.connect(url, autocommit=True) as conn:
         load(conn, rows, tenants)
         plain = [exact(conn, q, None) for q in queries]
@@ -156,12 +156,12 @@ def run(url: str, n: int = 20_000, n_queries: int = 50) -> dict[str, Result]:
         # read that tenant's ~1% of rows and sort them exactly.
         conn.execute("CREATE INDEX items_tenant_idx ON items (tenant)")
         conn.execute("ANALYZE items")
-        out["btree on tenant + exact sort (planner's choice)"] = measure(
+        # Same query with both indexes present: whichever the planner picks. The flag line
+        # says whether that was the vector index (if so, this row repeats an IVFFlat result).
+        out["filtered, btree + ivfflat, planner's choice"] = measure(
             conn, queries, qt, {}, filtered
         )
-        out["  ...did the planner pick the vector index (1 = yes)"] = Result(
-            float(uses_index(conn, queries[0], qt[0])), 0
-        )
+        out["  ...planner used the ivfflat index"] = uses_index(conn, queries[0], qt[0])
         conn.execute("DROP INDEX items_embedding_idx")  # what the B-tree path gives
         out["btree on tenant + exact sort (no vector index)"] = measure(
             conn, queries, qt, {}, filtered
@@ -170,10 +170,17 @@ def run(url: str, n: int = 20_000, n_queries: int = 50) -> dict[str, Result]:
     return out
 
 
+def line(name: str, r: Result | bool) -> str:
+    """One output line: recall and rows for a measurement, yes/no for a planner flag."""
+    if isinstance(r, bool):
+        return f"{name:45} {'yes' if r else 'no'}"
+    return f"{name:45} recall@{K} {r.recall:.3f}   rows {r.rows:5.2f}"
+
+
 def main() -> None:
     url = os.environ["DATABASE_URL"]
     for name, r in run(url).items():
-        print(f"{name:45} recall@{K} {r.recall:.3f}   rows {r.rows:5.2f}")
+        print(line(name, r))
 
 
 if __name__ == "__main__":

@@ -11,6 +11,6 @@ ivfflat lists=20 probes=20                    recall@10 1.000   rows 10.00
 ivfflat filtered, probes=1                    recall@10 0.194   rows  8.90
 ivfflat filtered, iterative relaxed_order     recall@10 0.232   rows 10.00
 ivfflat filtered, iterative relaxed_order, probes=5 recall@10 0.564   rows 10.00
-btree on tenant + exact sort (planner's choice) recall@10 0.194   rows  8.90
-  ...did the planner pick the vector index (1 = yes) recall@10 1.000   rows  0.00
+filtered, btree + ivfflat, planner's choice   recall@10 0.194   rows  8.90
+  ...planner used the ivfflat index           yes
 btree on tenant + exact sort (no vector index) recall@10 1.000   rows 10.00
