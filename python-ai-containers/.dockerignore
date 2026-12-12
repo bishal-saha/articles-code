@@ -1,0 +1,10 @@
+# Only what the image needs goes into the build context.
+.venv/
+.git/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
+.env.*
+tests/
+*.md

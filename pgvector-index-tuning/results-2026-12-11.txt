@@ -1,0 +1,16 @@
+hnsw ef_search=10                             recall@10 0.976   rows 10.00
+hnsw ef_search=40                             recall@10 1.000   rows 10.00
+hnsw ef_search=100                            recall@10 1.000   rows 10.00
+hnsw filtered, ef_search=40                   recall@10 0.034   rows  0.34
+hnsw filtered, ef_search=100                  recall@10 0.094   rows  0.94
+hnsw filtered, iterative strict_order         recall@10 0.942   rows 10.00
+hnsw filtered, iterative relaxed_order        recall@10 0.988   rows 10.00
+ivfflat lists=20 probes=1                     recall@10 0.860   rows 10.00
+ivfflat lists=20 probes=5                     recall@10 0.986   rows 10.00
+ivfflat lists=20 probes=20                    recall@10 1.000   rows 10.00
+ivfflat filtered, probes=1                    recall@10 0.194   rows  8.90
+ivfflat filtered, iterative relaxed_order     recall@10 0.232   rows 10.00
+ivfflat filtered, iterative relaxed_order, probes=5 recall@10 0.564   rows 10.00
+filtered, btree + ivfflat, planner's choice   recall@10 0.194   rows  8.90
+  ...planner used the ivfflat index           yes
+btree on tenant + exact sort (no vector index) recall@10 1.000   rows 10.00

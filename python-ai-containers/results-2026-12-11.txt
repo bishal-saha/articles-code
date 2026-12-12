@@ -1,0 +1,6 @@
+image size: 49 MB
+user in image: 999
+uv in runtime image: none
+info: {"python":"3.12.16","model":"example-model","user":999}
+health: healthy
+after a code change: deps layer cached=yes, code layer cached=no

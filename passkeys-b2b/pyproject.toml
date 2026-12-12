@@ -1,0 +1,14 @@
+[project]
+name = "passkeys-b2b"
+version = "0.1.0"
+description = "Companion code for \"Passkeys for B2B SaaS\" on iambishal.com"
+requires-python = ">=3.12"
+dependencies = ["webauthn>=2.2"]
+
+[dependency-groups]
+dev = ["pytest>=8", "cbor2>=5", "cryptography>=42"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: calls a real model or API; run only with scripts/live_check.py"]
+addopts = "-m 'not live'"
